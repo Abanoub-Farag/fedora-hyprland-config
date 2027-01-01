@@ -1,0 +1,4 @@
+# Hex colors for Hyprland's Lua config provider.
+# Matugen's hex_stripped format is required by Hyprland's rgba(RRGGBBAA) syntax.
+ACTIVE_BORDER={{colors.primary.default.hex_stripped}}ff
+INACTIVE_BORDER={{colors.outline_variant.default.hex_stripped}}aa

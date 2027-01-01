@@ -1,0 +1,119 @@
+{
+    "layer": "top",
+    "position": "top",
+    "height": 38,
+    "spacing": 6,
+    "modules-left": [
+        "hyprland/workspaces",
+        "hyprland/window"
+    ],
+    "modules-center": [
+        "clock"
+    ],
+    "modules-right": [
+        "group/audio",
+        "backlight",
+        "idle_inhibitor",
+        "custom/tlp",
+        "custom/desktop-profile",
+        "network",
+        "battery",
+        "tray"
+    ],
+    "hyprland/workspaces": {
+        "format": "{name}",
+        "on-click": "activate",
+        "on-scroll-up": "hyprctl dispatch workspace e+1",
+        "on-scroll-down": "hyprctl dispatch workspace e-1",
+        "sort-by-number": true,
+        "all-outputs": false
+    },
+    "hyprland/window": {
+        "format": "󰣆  {title}",
+        "max-length": 45,
+        "separate-outputs": true
+    },
+    "clock": {
+        "interval": 60,
+        "format": "󰥔  {:%H:%M  ·  %a %d %b}",
+        "tooltip": true,
+        "tooltip-format": "<tt>{calendar}</tt>",
+        "calendar": {
+            "mode": "month",
+            "first-day-of-week": 1,
+            "format": {
+                "today": "<span color='#89b4fa'><b>{}</b></span>"
+            }
+        }
+    },
+    "group/audio": {
+        "orientation": "horizontal",
+        "modules": [
+            "wireplumber",
+            "wireplumber#mic"
+        ]
+    },
+    "wireplumber": {
+        "format": "󰕾  {volume}%",
+        "format-muted": "󰖁  muted",
+        "on-click": "pavucontrol"
+    },
+    "wireplumber#mic": {
+        "node-type": "Audio/Source",
+        "format": "󰍬  {volume}%",
+        "format-muted": "󰍭  off",
+        "on-click": "pavucontrol"
+    },
+    "backlight": {
+        "format": "󰃠  {percent}%",
+        "tooltip-format": "Brightness: {percent}%",
+        "scroll-step": 5,
+        "min-brightness": 5
+    },
+    "idle_inhibitor": {
+        "format": "{icon}",
+        "format-icons": {
+            "activated": "󰈈",
+            "deactivated": "󰈉"
+        },
+        "tooltip-format-activated": "Idle Inhibitor: ON",
+        "tooltip-format-deactivated": "Idle Inhibitor: OFF"
+    },
+    "custom/tlp": {
+        "exec": "~/.config/waybar/scripts/tlp-status.sh",
+        "return-type": "json",
+        "interval": 10,
+        "format": "{}",
+        "tooltip": true,
+        "on-click": "tlpctl balanced",
+        "on-click-right": "tlpctl performance"
+    },
+    "network": {
+        "format-wifi": "󰖩  {essid}",
+        "format-ethernet": "󰈀  {ifname}",
+        "format-disconnected": "󰖪  Offline",
+        "tooltip-format": "{ifname}: {ipaddr}"
+    },
+    "battery": {
+        "format": "󰁹  {capacity}%",
+        "format-charging": "󰂄  {capacity}%",
+        "format-plugged": "󰚥  {capacity}%",
+        "states": {
+            "warning": 30,
+            "critical": 15
+        },
+        "tooltip-format": "{timeTo} remaining"
+    },
+    "tray": {
+        "spacing": 8
+    },
+    "custom/desktop-profile": {
+        "exec": "/home/abanoub/.local/bin/desktop-profile waybar",
+        "return-type": "json",
+        "interval": 5,
+        "format": "{}",
+        "tooltip": true,
+        "on-click": "/home/abanoub/.local/bin/desktop-profile cycle",
+        "on-click-right": "/home/abanoub/.local/bin/desktop-profile auto"
+    }
+}

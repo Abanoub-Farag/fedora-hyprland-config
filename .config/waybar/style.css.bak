@@ -1,0 +1,85 @@
+* {
+    font-family: "JetBrainsMono Nerd Font", "Noto Sans", sans-serif;
+    font-size: 13px;
+    border: none;
+    border-radius: 0;
+    min-height: 0;
+}
+
+window#waybar {
+    background: rgba(30, 30, 46, 0.9);
+    color: #cdd6f4;
+}
+
+#workspaces { background: transparent; margin: 3px 4px; }
+#workspaces button {
+    padding: 0 8px; margin: 0 2px; background: transparent;
+    color: #6c7086; border-radius: 6px; min-width: 20px;
+}
+#workspaces button.active { background: #89b4fa; color: #1e1e2e; }
+#workspaces button.urgent { background: #f38ba8; color: #1e1e2e; }
+#workspaces button:hover { background: #45475a; color: #cdd6f4; }
+
+#window { padding: 0 10px; color: #cdd6f4; }
+
+#clock, #network, #battery, #tray {
+    padding: 0 10px; margin: 3px 2px; border-radius: 6px;
+    background: #313244; color: #cdd6f4;
+}
+/* ── Audio island ── */
+#audio {
+    background: #313244;
+    border-radius: 6px;
+    margin: 3px 2px;
+    padding: 0 4px;
+}
+
+#audio #wireplumber,
+#audio #wireplumber.mic {
+    background: transparent;
+    padding: 0 6px;
+    margin: 0;
+    color: #cdd6f4;
+}
+
+/* Divider */
+#audio #wireplumber.mic {
+    border-left: 1px solid #45475a;
+}
+
+/* Muted states are now handled separately */
+#audio #wireplumber.muted {
+    color: #6c7086;
+}
+
+#audio #wireplumber.mic.muted {
+    color: #f38ba8;
+}
+
+#custom-tlp {
+    padding: 0 10px;
+    margin: 3px 2px;
+    border-radius: 6px;
+    background: #313244;
+    color: #cdd6f4;
+}
+
+#custom-tlp.performance {
+    color: #f38ba8; /* Red */
+}
+
+#custom-tlp.balanced {
+    color: #a6e3a1; /* Green */
+}
+
+#custom-tlp.power-saver {
+    color: #89b4fa; /* Blue */
+}
+
+#custom-tlp.unknown {
+    color: #6c7086; /* Grey */
+}
+
+#battery.warning  { color: #f9e2af; }
+#battery.critical { color: #f38ba8; }
+#network.disconnected { color: #f38ba8; }

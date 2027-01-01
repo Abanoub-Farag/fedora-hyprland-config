@@ -1,0 +1,678 @@
+#!/usr/bin/env python3
+"""Power-aware visual profile controller for Hyprland + Waybar + Wofi."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Iterable
+
+HOME = Path.home()
+CONFIG = HOME / ".config"
+STATE = HOME / ".local/state/desktop-profile"
+MODE_FILE = STATE / "mode"
+EFFECTIVE_FILE = STATE / "effective"
+
+HYPR_POWER = CONFIG / "hypr/power.lua"
+WAYBAR_BASE = CONFIG / "waybar/style.css"
+WAYBAR_ACTIVE = CONFIG / "waybar/power/active.css"
+WOFI_BASE = CONFIG / "wofi/style.css"
+WOFI_ACTIVE = CONFIG / "wofi/power/active.css"
+WOFI_WALLPAPER_BASE = CONFIG / "wofi/wallpaper.css"
+WOFI_WALLPAPER_ACTIVE = CONFIG / "wofi/power/wallpaper-active.css"
+DUNST_BASE = CONFIG / "dunst/dunstrc"
+DUNST_ACTIVE = CONFIG / "dunst/power/active.dunstrc"
+DUNST_MATUGEN = CONFIG / "dunst/matugen-colors.conf"
+GHOSTTY_PROFILE = CONFIG / "ghostty/power-profile.conf"
+GHOSTTY_CSS = CONFIG / "ghostty/gtk-blur.css"
+HYPRLOCK_CONFIG = CONFIG / "hypr/hyprlock.conf"
+WAYBAR_LOG = STATE / "waybar.log"
+
+AC_WAYBAR = r'''
+/* AC — restrained glass surfaces. Blur is supplied by Hyprland layer rules. */
+* {
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+window#waybar {
+    background: alpha(@glass_base, 0.08);
+}
+
+#workspaces, #window, #clock, #audio, #backlight, #idle_inhibitor,
+#custom-tlp, #custom-desktop-profile, #network, #battery, #tray {
+    background-color: alpha(@glass_base, 0.62);
+    border: 1px solid alpha(@glass_teal, 0.20);
+}
+
+#clock, #audio {
+    background-color: alpha(@glass_panel, 0.70);
+}
+
+#workspaces button.active {
+    background-color: alpha(@glass_teal, 0.88);
+}
+
+#custom-desktop-profile.ac { color: @tertiary; }
+#custom-desktop-profile.battery { color: @glass_teal; }
+#custom-desktop-profile.auto { color: @secondary; }
+'''
+
+BATTERY_WAYBAR = r'''
+/* BATTERY: opaque surfaces with Matugen colors. */
+
+* {
+    transition: none;
+}
+
+window#waybar {
+    background: @glass_base;
+}
+
+#workspaces, #window, #clock, #audio, #backlight, #idle_inhibitor,
+#custom-tlp, #custom-desktop-profile, #network, #battery, #tray {
+    background-color: @glass_base;
+    border: 1px solid @glass_panel;
+}
+
+#clock, #audio {
+    background-color: @glass_panel;
+}
+
+#custom-desktop-profile.ac { color: @tertiary; }
+#custom-desktop-profile.battery { color: @glass_teal; }
+#custom-desktop-profile.auto { color: @secondary; }
+'''
+
+AC_WOFI = r'''
+/* AC — Matugen-driven translucent launcher surfaces. */
+window {
+    background-color: alpha(@glass_base, 0.76);
+    border-color: alpha(@glass_teal, 0.38);
+}
+#input {
+    background-color: alpha(@glass_panel, 0.78);
+    border-color: alpha(@glass_teal, 0.24);
+}
+#entry:hover {
+    background-color: alpha(@glass_panel, 0.66);
+}
+#entry:selected {
+    background-color: alpha(@glass_teal, 0.22);
+    border-color: alpha(@glass_teal, 0.62);
+    color: @foreground;
+}
+#entry:selected #text {
+    color: @glass_teal;
+}
+'''
+
+BATTERY_WOFI = r'''
+/* BATTERY — opaque Matugen-driven launcher surfaces. */
+window {
+    background-color: @glass_base;
+    border-color: @glass_panel;
+}
+#input {
+    background-color: @glass_panel;
+    border-color: @glass_edge;
+}
+#entry:hover {
+    background-color: @glass_panel;
+}
+#entry:selected {
+    background-color: @glass_teal;
+    border-color: @glass_teal;
+    color: @on_primary;
+}
+#entry:selected #text {
+    color: @on_primary;
+}
+'''
+
+AC_WALLPAPER = r'''
+/* AC — translucent Matugen-driven wallpaper picker. */
+#window {
+    background-color: alpha(@glass_base, 0.78);
+    border-color: alpha(@glass_teal, 0.34);
+}
+#input {
+    background-color: alpha(@glass_panel, 0.78);
+}
+#entry {
+    background-color: alpha(@glass_panel, 0.58);
+}
+#entry:selected {
+    background-color: alpha(@glass_teal, 0.24);
+}
+'''
+
+BATTERY_WALLPAPER = r'''
+/* BATTERY — opaque Matugen-driven wallpaper picker. */
+#window {
+    background-color: @glass_base;
+    border-color: @glass_panel;
+}
+#input, #entry {
+    background-color: @glass_panel;
+}
+#entry:selected {
+    background-color: @glass_teal;
+}
+'''
+
+
+def run(args: list[str], timeout: float = 4.0) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(args, text=True, capture_output=True, timeout=timeout, check=False)
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        return subprocess.CompletedProcess(args, 127, "", str(exc))
+
+
+def atomic_write(path: Path, content: str, mode: int | None = None) -> bool:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.read_text(encoding="utf-8") if path.exists() else None
+    if old == content:
+        return False
+    permissions = mode if mode is not None else (path.stat().st_mode & 0o777 if path.exists() else 0o644)
+    fd, name = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+        tmp.chmod(permissions)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return True
+
+
+def get_requested_mode() -> str:
+    if not MODE_FILE.exists():
+        return "auto"
+    value = MODE_FILE.read_text(encoding="utf-8").strip().lower()
+    return value if value in {"auto", "ac", "battery"} else "auto"
+
+
+def detect_power_source() -> str:
+    """Detect external power from sysfs. Do not query or modify TLP."""
+    root = Path("/sys/class/power_supply")
+    if root.is_dir():
+        valid_types = {"Mains", "USB", "USB_C", "USB_PD", "USB_PD_DRP"}
+        for supply in sorted(root.iterdir()):
+            try:
+                supply_type = (supply / "type").read_text(encoding="utf-8").strip()
+                online = (supply / "online").read_text(encoding="utf-8").strip()
+            except (OSError, UnicodeDecodeError):
+                continue
+            if supply_type in valid_types and online == "1":
+                return "ac"
+    return "battery"
+
+
+def resolve_profile(requested: str, source: str) -> str:
+    return source if requested == "auto" else requested
+
+
+def write_css(base: Path, target: Path, overlay: str) -> bool:
+    if not base.is_file():
+        return False
+
+    original = base.read_text(encoding="utf-8")
+
+    # These active styles live under a power/ directory; colors.css lives
+    # one level above them. Keep one deterministic, relative import.
+    color_imports = {
+        WAYBAR_ACTIVE: "../colors.css",
+        WOFI_ACTIVE: str(CONFIG / "wofi/colors.css"),
+        WOFI_WALLPAPER_ACTIVE: str(CONFIG / "wofi/colors.css"),
+    }
+    if target in color_imports:
+        lines = [
+            line for line in original.splitlines()
+            if not line.strip().startswith("@import")
+        ]
+        original = f'@import "{color_imports[target]}";\n\n' + "\n".join(lines)
+
+    return atomic_write(
+        target,
+        original.rstrip() + "\n\n" + overlay.strip() + "\n",
+    )
+
+def set_ini_values(text: str, values: dict[str, str], section: str = "global") -> str:
+    lines = text.splitlines()
+    section_start = None
+    section_end = len(lines)
+    for idx, line in enumerate(lines):
+        if line.strip().lower() == f"[{section.lower()}]":
+            section_start = idx
+            for end in range(idx + 1, len(lines)):
+                if re.match(r"^\s*\[[^]]+\]\s*$", lines[end]):
+                    section_end = end
+                    break
+            break
+    if section_start is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append(f"[{section}]")
+        section_start = len(lines) - 1
+        section_end = len(lines)
+
+    for key, value in values.items():
+        pattern = re.compile(r"^\s*" + re.escape(key) + r"\s*=", re.IGNORECASE)
+        found = None
+        for idx in range(section_start + 1, section_end):
+            if pattern.match(lines[idx]):
+                found = idx
+                break
+        replacement = f'{key} = {value}'
+        if found is not None:
+            lines[found] = replacement
+        else:
+            lines.insert(section_end, replacement)
+            section_end += 1
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def render_dunst(profile: str) -> bool:
+    if not DUNST_BASE.is_file() or not DUNST_MATUGEN.is_file():
+        return False
+
+    # Parse the small palette file generated by Matugen. Accept only six-digit
+    # RGB values so arbitrary config text cannot be injected into dunstrc.
+    palette: dict[str, str] = {}
+    for line in DUNST_MATUGEN.read_text(encoding="utf-8").splitlines():
+        match = re.match(
+            r'^\s*(background|foreground|frame_color)\s*=\s*["\']?(#[0-9a-fA-F]{6})["\']?\s*$',
+            line,
+        )
+        if match:
+            palette[match.group(1)] = match.group(2).lower()
+
+    required = {"background", "foreground", "frame_color"}
+    if not required.issubset(palette):
+        print(
+            "Dunst Matugen palette is incomplete; keeping the previous active config.",
+            file=sys.stderr,
+        )
+        return False
+
+    alpha = "cc" if profile == "ac" else "ff"
+    frame_alpha = "88" if profile == "ac" else "ff"
+    colors = {
+        "background": f'"{palette["background"]}{alpha}"',
+        "foreground": f'"{palette["foreground"]}"',
+        "frame_color": f'"{palette["frame_color"]}{frame_alpha}"',
+    }
+    frame = {
+        "frame_color": colors["frame_color"],
+        "frame_size": "1" if profile == "ac" else "0",
+        "corner_radius": "12" if profile == "ac" else "8",
+    }
+
+    source = DUNST_BASE.read_text(encoding="utf-8")
+    source = set_ini_values(source, frame)
+    for urgency in ("urgency_low", "urgency_normal", "urgency_critical"):
+        source = set_ini_values(source, colors, urgency)
+    return atomic_write(DUNST_ACTIVE, source)
+
+
+def update_ini_key(path: Path, key: str, value: str) -> bool:
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(r"^(\s*" + re.escape(key) + r"\s*=\s*).*$", re.MULTILINE)
+    if pattern.search(text):
+        updated = pattern.sub(lambda m: m.group(1) + value, text, count=1)
+    else:
+        section = re.search(r"^\s*\[Settings\]\s*$", text, re.MULTILINE)
+        if section:
+            insert_at = section.end()
+            updated = text[:insert_at] + f"\n{key}={value}" + text[insert_at:]
+        else:
+            updated = text.rstrip() + f"\n\n[Settings]\n{key}={value}\n"
+    return atomic_write(path, updated)
+
+
+def update_hyprlock(profile: str) -> bool:
+    if not HYPRLOCK_CONFIG.is_file():
+        return False
+    text = HYPRLOCK_CONFIG.read_text(encoding="utf-8")
+    passes, size = ("2", "7") if profile == "ac" else ("0", "1")
+    for key, value in (("blur_passes", passes), ("blur_size", size)):
+        pattern = re.compile(r"^(\s*" + key + r"\s*=\s*).*$", re.MULTILINE)
+        if pattern.search(text):
+            text = pattern.sub(lambda m: m.group(1) + value, text, count=1)
+    return atomic_write(HYPRLOCK_CONFIG, text)
+
+
+def write_ghostty_profile(profile: str) -> bool:
+    opacity = "0.75" if profile == "ac" else "1.0"
+    blur = "false"
+
+    content = (
+        "# Managed by desktop-profile. Edit ~/.config/ghostty/config for other options.\n"
+        f"background-opacity = {opacity}\n"
+        f"background-blur = {blur}\n"
+    )
+
+    changed = atomic_write(GHOSTTY_PROFILE, content)
+
+    css_content = (
+        "window { backdrop-filter: blur(20px); }\n"
+        if profile == "ac"
+        else "window { backdrop-filter: none; }\n"
+    )
+
+    css_changed = atomic_write(GHOSTTY_CSS, css_content)
+
+    return changed or css_changed
+
+def apply_hyprland(profile: str) -> tuple[bool, str]:
+    result = run(["hyprctl", "eval", f'DesktopPower.apply("{profile}")'], timeout=5.0)
+    combined = (result.stdout + "\n" + result.stderr).strip()
+    failed = result.returncode != 0 or bool(re.search(r"(lua error|error:|unknown command|not found)", combined, re.I))
+    return (not failed, combined)
+
+
+def waybar_pids() -> list[int]:
+    result = run(["pgrep", "-x", "waybar"])
+    if result.returncode not in (0, 1):
+        return []
+    pids: list[int] = []
+    for item in result.stdout.split():
+        try:
+            pids.append(int(item))
+        except ValueError:
+            pass
+    return pids
+
+
+def waybar_cmdline(pid: int) -> bytes:
+    try:
+        return (Path("/proc") / str(pid) / "cmdline").read_bytes()
+    except OSError:
+        return b""
+
+
+def refresh_waybar(css_changed: bool) -> None:
+    pids = waybar_pids()
+    if not pids:
+        return
+    active_arg = str(WAYBAR_ACTIVE).encode()
+    if not any(active_arg in waybar_cmdline(pid) for pid in pids):
+        # The existing bar was started without the managed stylesheet.
+        # Replace it once; subsequent profile changes use SIGUSR2.
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and waybar_pids():
+            time.sleep(0.1)
+        for pid in waybar_pids():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        log_handle = open(WAYBAR_LOG, "a", encoding="utf-8")
+        subprocess.Popen(
+            ["waybar", "-s", str(WAYBAR_ACTIVE)],
+            stdin=subprocess.DEVNULL,
+            stdout=log_handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        log_handle.close()
+    elif css_changed:
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGUSR2)
+            except ProcessLookupError:
+                pass
+
+
+def write_mode(mode: str) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    atomic_write(MODE_FILE, mode + "\n", 0o600)
+
+
+def notify(title: str, body: str) -> None:
+    if shutil_which("notify-send"):
+        run(["notify-send", title, body], timeout=2.0)
+
+
+def shutil_which(command: str) -> str | None:
+    from shutil import which
+    return which(command)
+
+
+def apply_profile(profile: str, requested: str, source: str, show_notification: bool = False) -> bool:
+    if profile not in {"ac", "battery"}:
+        raise ValueError(f"Unsupported effective profile: {profile}")
+
+    hypr_ok, hypr_message = apply_hyprland(profile)
+
+    waybar_overlay = AC_WAYBAR if profile == "ac" else BATTERY_WAYBAR
+    wofi_overlay = AC_WOFI if profile == "ac" else BATTERY_WOFI
+    wallpaper_overlay = AC_WALLPAPER if profile == "ac" else BATTERY_WALLPAPER
+
+    waybar_changed = write_css(WAYBAR_BASE, WAYBAR_ACTIVE, waybar_overlay)
+    write_css(WOFI_BASE, WOFI_ACTIVE, wofi_overlay)
+    write_css(WOFI_WALLPAPER_BASE, WOFI_WALLPAPER_ACTIVE, wallpaper_overlay)
+
+    render_dunst(profile)
+    update_hyprlock(profile)
+    update_ini_key(CONFIG / "gtk-3.0/settings.ini", "gtk-enable-animations", "true" if profile == "ac" else "false")
+    update_ini_key(CONFIG / "gtk-4.0/settings.ini", "gtk-enable-animations", "true" if profile == "ac" else "false")
+    ghostty_changed = write_ghostty_profile(profile)
+    if ghostty_changed:
+        run(["pkill", "-USR2", "-x", "ghostty"], timeout=2.0)
+
+    # Reload external components only when their new content is available.
+    if shutil_which("dunstctl") and DUNST_ACTIVE.is_file():
+        run(["dunstctl", "reload", str(DUNST_ACTIVE)], timeout=3.0)
+    refresh_waybar(waybar_changed)
+
+    STATE.mkdir(parents=True, exist_ok=True)
+    atomic_write(EFFECTIVE_FILE, profile + "\n", 0o600)
+
+    if show_notification:
+        detail = f"{requested.upper()} → {profile.upper()} (power source: {source.upper()})"
+        if not hypr_ok:
+            detail += " — Hyprland Lua hook did not respond; run: hyprctl reload"
+        notify("Desktop visual profile", detail)
+
+    if not hypr_ok:
+        print("Hyprland profile hook failed:", hypr_message or "no response", file=sys.stderr)
+    return hypr_ok
+
+
+def status_data() -> dict[str, str]:
+    requested = get_requested_mode()
+    source = detect_power_source()
+    effective = resolve_profile(requested, source)
+    return {"requested": requested, "source": source, "effective": effective}
+
+
+def print_waybar() -> None:
+    data = status_data()
+    requested = data["requested"]
+    effective = data["effective"]
+    source = data["source"]
+    if requested == "auto":
+        label = f"AUTO · {effective.upper()}"
+    elif requested == "ac":
+        label = "AC · FORCED"
+    else:
+        label = "BATTERY · FORCED"
+    payload = {
+        "text": label,
+        "tooltip": (
+            f"Selected mode: {requested.upper()}\n"
+            f"Effective profile: {effective.upper()}\n"
+            f"Power source: {source.upper()}\n\n"
+            "Left click: cycle profile\nRight click: AUTO"
+        ),
+        "class": effective,
+    }
+    print(json.dumps(payload, ensure_ascii=False))
+
+
+def apply_current(show_notification: bool = True) -> int:
+    data = status_data()
+    ok = apply_profile(data["effective"], data["requested"], data["source"], show_notification)
+    return 0 if ok else 1
+
+
+def cycle_mode() -> str:
+    current = get_requested_mode()
+    sequence = ["auto", "ac", "battery"]
+    return sequence[(sequence.index(current) + 1) % len(sequence)]
+
+
+def desktop_base_signature() -> tuple:
+    signature = []
+    for path in (WAYBAR_BASE, WOFI_BASE, WOFI_WALLPAPER_BASE, DUNST_BASE):
+        try:
+            stat = path.stat()
+            signature.append((str(path), stat.st_mtime_ns, stat.st_size))
+        except FileNotFoundError:
+            signature.append((str(path), None, None))
+    return tuple(signature)
+
+
+def refresh_desktop_styles(profile: str) -> None:
+    waybar_changed = write_css(WAYBAR_BASE, WAYBAR_ACTIVE, AC_WAYBAR if profile == "ac" else BATTERY_WAYBAR)
+    write_css(WOFI_BASE, WOFI_ACTIVE, AC_WOFI if profile == "ac" else BATTERY_WOFI)
+    write_css(WOFI_WALLPAPER_BASE, WOFI_WALLPAPER_ACTIVE, AC_WALLPAPER if profile == "ac" else BATTERY_WALLPAPER)
+    dunst_changed = render_dunst(profile)
+    refresh_waybar(waybar_changed)
+    if dunst_changed and shutil_which("dunstctl"):
+        run(["dunstctl", "reload", str(DUNST_ACTIVE)], timeout=3.0)
+
+
+def watch() -> int:
+    print("desktop-profile monitor started", flush=True)
+    last_effective: str | None = None
+    last_base_signature = None
+    consecutive_hypr_failures = 0
+    startup_deadline = time.monotonic() + 45.0
+
+    while True:
+        data = status_data()
+        if data["effective"] != last_effective:
+            ok = apply_profile(data["effective"], data["requested"], data["source"], show_notification=last_effective is not None)
+            if ok:
+                last_effective = data["effective"]
+                last_base_signature = desktop_base_signature()
+                consecutive_hypr_failures = 0
+            else:
+                consecutive_hypr_failures += 1
+        else:
+            base_signature = desktop_base_signature()
+            if base_signature != last_base_signature:
+                refresh_desktop_styles(data["effective"])
+                last_base_signature = base_signature
+            # A config reload recreates the named layer-rule handles. Restarting
+            # this service from autostart causes a fresh initial apply.
+            if run(["hyprctl", "version"], timeout=2.0).returncode != 0:
+                consecutive_hypr_failures += 1
+            else:
+                consecutive_hypr_failures = 0
+
+        if last_effective is None and time.monotonic() > startup_deadline:
+            print("Hyprland was not reachable; monitor exits. It will be started again at next session login.", file=sys.stderr)
+            return 1
+        if consecutive_hypr_failures >= 8:
+            print("Hyprland IPC is no longer reachable; monitor exits.", flush=True)
+            return 0
+        time.sleep(3.0)
+
+
+def rollback() -> int:
+    pointer = STATE / "latest-backup"
+    if not pointer.is_file():
+        print("No desktop-profile backup manifest was found.", file=sys.stderr)
+        return 1
+    manifest_path = Path(pointer.read_text(encoding="utf-8").strip())
+    if not manifest_path.is_file():
+        print(f"Backup manifest missing: {manifest_path}", file=sys.stderr)
+        return 1
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    run(["systemctl", "--user", "stop", "desktop-power-monitor.service"], timeout=5.0)
+    for item in manifest.get("backed_up", []):
+        relative = Path(item)
+        source = manifest_path.parent / "files" / relative
+        destination = HOME / relative
+        if source.is_file():
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(source.read_bytes())
+    for item in manifest.get("created", []):
+        target = HOME / Path(item)
+        try:
+            if target.is_file() or target.is_symlink():
+                target.unlink()
+        except OSError as exc:
+            print(f"Could not remove {target}: {exc}", file=sys.stderr)
+    run(["systemctl", "--user", "daemon-reload"], timeout=5.0)
+    run(["pkill", "-x", "waybar"], timeout=3.0)
+    run(["hyprctl", "reload"], timeout=8.0)
+    if shutil_which("dunstctl"):
+        run(["dunstctl", "reload"], timeout=3.0)
+    print("Restored backed-up files and removed files created by desktop-profile.")
+    print(f"Backup retained at: {manifest_path.parent}")
+    return 0
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("Usage: desktop-profile {auto|ac|battery|cycle|status|waybar|rollback|--watch}")
+        return 2
+    command = sys.argv[1].lower()
+    if command == "refresh-dunst":
+        data = status_data()
+        changed = render_dunst(data["effective"])
+        if not DUNST_ACTIVE.is_file():
+            print("Dunst active configuration was not generated.", file=sys.stderr)
+            return 1
+        if not shutil_which("dunstctl"):
+            print("dunstctl was not found; Dunst config was generated but not reloaded.", file=sys.stderr)
+            return 1
+        result = run(["dunstctl", "reload", str(DUNST_ACTIVE)], timeout=4.0)
+        if result.returncode != 0:
+            print((result.stderr or result.stdout).strip() or "dunstctl reload failed", file=sys.stderr)
+            return result.returncode
+        print(f"Dunst Matugen theme refreshed ({data['effective'].upper()}).")
+        return 0
+    if command == "--watch":
+        return watch()
+    if command == "waybar":
+        print_waybar()
+        return 0
+    if command == "status":
+        data = status_data()
+        print(f"Selected mode : {data['requested'].upper()}")
+        print(f"Power source  : {data['source'].upper()}")
+        print(f"Applied mode  : {data['effective'].upper()}")
+        return 0
+    if command == "rollback":
+        return rollback()
+    if command == "cycle":
+        command = cycle_mode()
+    if command not in {"auto", "ac", "battery"}:
+        print("Usage: desktop-profile {auto|ac|battery|cycle|status|waybar|rollback|--watch}", file=sys.stderr)
+        return 2
+    write_mode(command)
+    print(f"Selected desktop mode: {command.upper()}")
+    return apply_current(show_notification=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

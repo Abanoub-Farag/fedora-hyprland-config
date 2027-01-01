@@ -1,0 +1,72 @@
+{
+    "layer": "top",
+    "position": "top",
+    "height": 30,
+    "spacing": 6,
+
+    "modules-left": ["hyprland/workspaces", "hyprland/window"],
+    "modules-center": ["clock"],
+    "modules-right": ["group/audio", "custom/tlp", "network", "battery", "tray"],
+
+    "hyprland/workspaces": {
+        "format": "{name}",
+        "on-click": "activate",
+        "on-scroll-up": "hyprctl dispatch workspace e+1",
+        "on-scroll-down": "hyprctl dispatch workspace e-1",
+        "sort-by-number": true,
+        "all-outputs": false,
+        "persistent-workspaces": { "1": [], "2": [], "3": [], "4": [], "5": [] }
+    },
+
+    "hyprland/window": {
+        "format": "{title}",
+        "max-length": 60,
+        "separate-outputs": true
+    },
+
+    "clock": {
+        "format": "{:%H:%M  %a %d %b}",
+        "tooltip-format": "{calendar}"
+    },
+
+    "group/audio": {
+        "orientation": "horizontal",
+        "modules": ["wireplumber", "wireplumber#mic"]
+    },
+
+    "wireplumber": {
+        "format": "vol {volume}%",
+        "format-muted": "vol muted",
+        "on-click": "pavucontrol"
+    },
+
+    "wireplumber#mic": {
+        "node-type": "Audio/Source",
+        "format": "mic {volume}%",
+        "format-muted": "mic off",
+        "on-click": "pavucontrol"
+    },
+
+  "custom/tlp": {
+    "exec": "~/.config/waybar/scripts/tlp-status.sh",
+    "return-type": "json",
+    "interval": 10,
+    "format": "{}",
+    "tooltip": true,
+    "on-click": "tlpctl balanced", 
+    "on-click-right": "tlpctl performance"
+  },
+
+    "network": {
+        "format-wifi": "wifi {essid}",
+        "format-ethernet": "eth {ifname}",
+        "format-disconnected": "offline"
+    },
+
+    "battery": {
+        "format": "bat {capacity}%",
+        "states": { "warning": 30, "critical": 15 }
+    },
+
+    "tray": { "spacing": 10 }
+}

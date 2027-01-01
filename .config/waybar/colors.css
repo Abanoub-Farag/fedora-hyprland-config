@@ -1,0 +1,11 @@
+@define-color primary #f2be6e;
+@define-color on_primary #442c00;
+
+@define-color background #18130b;
+@define-color foreground #ede1d4;
+
+@define-color surface #241f17;
+@define-color secondary #dcc3a1;
+@define-color tertiary #b6cea3;
+@define-color error #ffb4ab;
+@define-color outline #9b8f80;

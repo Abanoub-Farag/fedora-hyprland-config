@@ -1,0 +1,184 @@
+
+/* ───────────── Global ───────────── */
+
+* {
+    font-family: "JetBrainsMono Nerd Font", "Noto Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    border: none;
+    border-radius: 0;
+    min-height: 0;
+    margin: 1px;
+    margin-bottom: 0px;
+    transition: all 0.2s ease;
+}
+
+window#waybar {
+    background: transparent;
+    color: #cdd6f4;
+}
+
+/* ───────────── Workspaces ───────────── */
+
+#workspaces {
+    background: #1e1e2e;
+    border-radius: 12px;
+    padding: 0 5px;
+}
+
+#workspaces button {
+    color: #6c7086;
+    background: transparent;
+    padding: 0 9px;
+    border-radius: 8px;
+    min-width: 18px;
+}
+
+#workspaces button.active {
+    background: #89b4fa;
+    color: #1e1e2e;
+    min-width: 30px;
+}
+
+#workspaces button.urgent {
+    background: #f38ba8;
+    color: #1e1e2e;
+}
+
+#workspaces button:hover {
+    background: #45475a;
+    color: #cdd6f4;
+}
+
+/* ───────────── Window ───────────── */
+
+#window {
+    color: #a6adc8;
+    background: #1e1e2e;
+    border-radius: 12px;
+    padding: 0 14px;
+}
+
+/* ───────────── Clock ───────────── */
+
+#clock {
+    background: #313244;
+    color: #cba6f7;
+    border-radius: 12px;
+    padding: 0 16px;
+}
+
+
+/* ───────────── Audio Island ───────────── */
+
+#audio {
+    background: #313244;
+    border-radius: 12px;
+    padding: 0 5px;
+}
+
+#audio #wireplumber,
+#audio #wireplumber.mic {
+    background: transparent;
+    color: #cdd6f4;
+    padding: 0 8px;
+}
+
+#audio #wireplumber.mic {
+    border-left: 1px solid #45475a;
+}
+
+#audio #wireplumber.muted {
+    color: #6c7086;
+}
+
+#audio #wireplumber.mic.muted {
+    color: #f38ba8;
+}
+
+/* ───────────── System Modules ───────────── */
+
+#backlight,
+#idle_inhibitor,
+#custom-tlp,
+#network,
+#battery,
+#tray {
+    background: #1e1e2e;
+    border-radius: 12px;
+    padding: 0 11px;
+    color: #cdd6f4;
+}
+
+/* Hover */
+
+#backlight:hover,
+#idle_inhibitor:hover,
+#custom-tlp:hover,
+#network:hover,
+#battery:hover {
+    background: #313244;
+}
+
+/* ───────────── Idle Inhibitor ───────────── */
+
+#idle_inhibitor.activated {
+    color: #a6e3a1;
+}
+
+#idle_inhibitor.deactivated {
+    color: #6c7086;
+}
+
+/* ───────────── TLP ───────────── */
+
+#custom-tlp.performance {
+    color: #f38ba8;
+}
+
+#custom-tlp.balanced {
+    color: #a6e3a1;
+}
+
+#custom-tlp.power-saver {
+    color: #89b4fa;
+}
+
+#custom-tlp.unknown {
+    color: #6c7086;
+}
+
+/* ───────────── Network ───────────── */
+
+#network.disconnected {
+    color: #f38ba8;
+}
+
+/* ───────────── Battery ───────────── */
+
+#battery.charging {
+    color: #a6e3a1;
+}
+
+#battery.warning {
+    color: #f9e2af;
+}
+
+#battery.critical:not(.charging) {
+    color: #f38ba8;
+}
+
+/* ───────────── Tray ───────────── */
+
+#tray {
+    padding: 0 10px;
+}
+
+#tray > .passive {
+    -gtk-icon-effect: dim;
+}
+
+#tray > .needs-attention {
+    -gtk-icon-effect: highlight;
+}
+

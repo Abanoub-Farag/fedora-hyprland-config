@@ -1,0 +1,122 @@
+@import "../colors.css";
+
+
+@define-color glass_base #081522;
+@define-color glass_panel #102538;
+@define-color glass_edge #315268;
+@define-color glass_teal #63dfcf;
+
+* {
+    font-family: "JetBrainsMono Nerd Font", "Noto Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    border: none;
+    min-height: 0;
+    transition: background-color 180ms ease, color 180ms ease;
+}
+
+window#waybar {
+    background: transparent;
+    color: @foreground;
+}
+
+#workspaces, #window, #clock, #audio, #backlight, #idle_inhibitor,
+#custom-tlp, #custom-desktop-profile, #network, #battery, #tray {
+    background-color: alpha(@glass_base, 0.88);
+    border: 1px solid alpha(@glass_edge, 0.85);
+    border-radius: 14px;
+    margin: 2px 2px;
+    margin-bottom: 0px;
+    padding: 0 11px;
+    color: @foreground;
+}
+
+#workspaces { padding: 0 4px; }
+#workspaces button {
+    color: @secondary;
+    background: transparent;
+    border-radius: 10px;
+    padding: 0 9px;
+    min-width: 18px;
+    margin: 2px;
+}
+#workspaces button.active {
+    color: #082325;
+    background: @glass_teal;
+    min-width: 28px;
+}
+#workspaces button:hover { background: alpha(@glass_teal, 0.22); }
+#workspaces button.urgent { background: @error; color: @on_primary; }
+
+#window { color: @secondary; }
+#clock {
+    color: @glass_teal;
+    background-color: alpha(@glass_panel, 0.94);
+    padding: 0 17px;
+}
+#audio { padding: 0 4px; }
+#audio #wireplumber { padding: 0 8px; }
+#audio #wireplumber.mic { border-left: 1px solid @glass_edge; }
+#audio #wireplumber.muted, #idle_inhibitor.deactivated { color: @secondary; }
+#audio #wireplumber.mic.muted, #network.disconnected,
+#battery.critical:not(.charging), #custom-tlp.performance { color: @error; }
+#battery.charging, #idle_inhibitor.activated, #custom-tlp.balanced,
+#custom-desktop-profile.ac { color: @glass_teal; }
+#custom-tlp.power-saver, #custom-desktop-profile.battery { color: @primary; }
+#custom-tlp.unknown, #custom-desktop-profile.auto { color: @secondary; }
+#battery.warning { color: @secondary; }
+
+#backlight:hover, #idle_inhibitor:hover, #custom-tlp:hover,
+#network:hover, #battery:hover, #custom-desktop-profile:hover {
+    background-color: alpha(@glass_panel, 0.96);
+    border-color: alpha(@glass_teal, 0.55);
+}
+#tray { padding: 0 9px; }
+#tray > .passive { -gtk-icon-effect: dim; }
+#tray > .needs-attention { -gtk-icon-effect: highlight; }
+
+/* Midnight Glass */
+
+@define-color glass_base #0b1523;
+@define-color glass_panel #14263a;
+@define-color glass_edge #36546b;
+@define-color glass_teal #75dbe7;
+@define-color foreground #e1e9f2;
+@define-color secondary #a6b8cd;
+@define-color primary #9cbcff;
+@define-color on_primary #10243a;
+@define-color error #ffb4ab;
+
+#workspaces, #window, #clock, #audio, #backlight, #idle_inhibitor,
+#custom-tlp, #custom-desktop-profile, #network, #battery, #tray {
+    border-radius: 14px;
+}
+#workspaces button.active { color: #0b1523; }
+#clock { letter-spacing: 0.3px; }
+
+/* AC — restrained glass surfaces. Blur is supplied by Hyprland layer rules. */
+* {
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+window#waybar {
+    background: alpha(@glass_base, 0.08);
+}
+
+#workspaces, #window, #clock, #audio, #backlight, #idle_inhibitor,
+#custom-tlp, #custom-desktop-profile, #network, #battery, #tray {
+    background-color: alpha(@glass_base, 0.62);
+    border: 1px solid alpha(@glass_teal, 0.20);
+}
+
+#clock, #audio {
+    background-color: alpha(@glass_panel, 0.70);
+}
+
+#workspaces button.active {
+    background-color: alpha(@glass_teal, 0.88);
+}
+
+#custom-desktop-profile.ac { color: @tertiary; }
+#custom-desktop-profile.battery { color: @glass_teal; }
+#custom-desktop-profile.auto { color: @secondary; }
