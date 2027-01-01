@@ -1,0 +1,24 @@
+/* AC — translucent GTK 4 surfaces; compositor blur is handled by Hyprland. */
+/* Keep top-level window backgrounds unpainted in AC mode.
+   This allows Ghostty native Wayland transparency. */
+headerbar,
+.titlebar {
+    background-color: alpha(@surface, 0.74);
+    color: @foreground;
+}
+
+popover > contents,
+menu,
+.tooltip {
+    background-color: alpha(@surface, 0.95);
+    color: @foreground;
+}
+
+listview,
+gridview,
+textview,
+textview text,
+scrolledwindow {
+    background-color: alpha(@background, 0.45);
+    color: @foreground;
+}

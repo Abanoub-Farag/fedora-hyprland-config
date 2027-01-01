@@ -1,0 +1,49 @@
+/* AC — translucent surfaces; Hyprland supplies the compositor blur. */
+window,
+window.background {
+    background-color: alpha(@background, 0.78);
+    color: @foreground;
+}
+
+headerbar,
+.titlebar,
+toolbar,
+.primary-toolbar,
+statusbar {
+    background-color: alpha(@surface, 0.72);
+    color: @foreground;
+}
+
+scrolledwindow,
+viewport {
+    background-color: transparent;
+}
+
+treeview.view,
+treeview.view:backdrop {
+    background-color: alpha(@background, 0.42);
+    color: @foreground;
+}
+
+treeview.view:selected {
+    background-color: alpha(@primary, 0.30);
+    color: @foreground;
+}
+
+treeview.view:hover {
+    background-color: alpha(@surface, 0.48);
+}
+
+menu,
+.menu,
+popover,
+popover.background {
+    background-color: alpha(@surface, 0.94);
+    color: @foreground;
+}
+
+tooltip,
+tooltip.background {
+    background-color: alpha(@surface, 0.96);
+    color: @foreground;
+}

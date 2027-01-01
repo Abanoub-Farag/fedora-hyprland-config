@@ -1,0 +1,11 @@
+
+@import "matugen-colors.css";
+@import "active-profile.css";
+
+
+/* Midnight Glass */
+
+@define-color accent_color #75dbe7;
+@define-color accent_bg_color #254759;
+@define-color accent_fg_color #e1e9f2;
+

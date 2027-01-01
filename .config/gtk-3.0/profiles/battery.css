@@ -1,0 +1,45 @@
+/* BATTERY — opaque surfaces. */
+window,
+window.background {
+    background-color: @background;
+    color: @foreground;
+}
+
+headerbar,
+.titlebar,
+toolbar,
+.primary-toolbar,
+statusbar {
+    background-color: @surface;
+    color: @foreground;
+}
+
+scrolledwindow,
+viewport {
+    background-color: @background;
+}
+
+treeview.view,
+treeview.view:backdrop {
+    background-color: @surface;
+    color: @foreground;
+}
+
+treeview.view:selected {
+    background-color: @primary;
+    color: @on_primary;
+}
+
+treeview.view:hover {
+    background-color: @surface;
+}
+
+menu,
+.menu,
+popover,
+popover.background,
+tooltip,
+tooltip.background {
+    background-color: @surface;
+    color: @foreground;
+}
